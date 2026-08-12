@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Visualizador STL — WebGL</title>
+<meta name="description" content="Abra arquivos STL no navegador e manipule o modelo 3D em WebGL. Roda inteiro no cliente: nenhum arquivo é enviado para servidor.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 29 10.5v11L16 29 3 21.5v-11z' fill='none' stroke='%2360a5fa' stroke-width='2.5' stroke-linejoin='round'/%3E%3Cpath d='M3 10.5 16 18l13-7.5M16 18v11' fill='none' stroke='%2360a5fa' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./css/style.css">
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+
+<body>
+<div id="app">
+
+  <aside id="panel">
+    <header class="panel__head">
+      <h1>
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 3 29 10.5v11L16 29 3 21.5v-11z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M3 10.5 16 18l13-7.5M16 18v11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        Visualizador STL
+      </h1>
+      <p class="panel__sub">Tudo roda no seu navegador — nenhum arquivo sai do computador.</p>
+    </header>
+
+    <div class="panel__body">
+
+      <section class="group">
+        <button id="open" class="btn btn--primary" type="button">
+          Abrir arquivo STL <kbd>O</kbd>
+        </button>
+        <input id="file" type="file" accept=".stl,model/stl,application/sla" hidden>
+        <button id="demo" class="btn" type="button">Carregar modelo de exemplo</button>
+        <p class="hint">Ou arraste um <code>.stl</code> para qualquer lugar da página.</p>
+      </section>
+
+      <section class="group">
+        <h2>Interação</h2>
+        <div id="modes" class="segmented" role="group" aria-label="Modo de interação">
+          <button type="button" data-mode="orbit" class="is-active" aria-pressed="true">Órbita</button>
+          <button type="button" data-mode="move" aria-pressed="false">Mover</button>
+          <button type="button" data-mode="rotate" aria-pressed="false">Girar</button>
+        </div>
+        <p class="hint" id="mode-hint">
+          <strong>Órbita:</strong> arraste para girar a câmera, botão direito para deslocar,
+          roda do mouse para o zoom. Em <strong>Mover</strong> e <strong>Girar</strong>,
+          arraste sobre o modelo para transformá-lo; fora dele a câmera continua orbitando.
+        </p>
+        <div class="row">
+          <button id="fit" class="btn btn--sm" type="button">Enquadrar <kbd>F</kbd></button>
+          <button id="reset" class="btn btn--sm" type="button">Restaurar <kbd>R</kbd></button>
+        </div>
+        <label class="check">
+          <input id="spin" type="checkbox"> Rotação automática <kbd>Espaço</kbd>
+        </label>
+      </section>
+
+      <section class="group">
+        <h2>Aparência</h2>
+        <label class="field">
+          <span>Cor do material</span>
+          <input id="color" type="color" value="#c9d4e2">
+        </label>
+        <label class="check"><input id="wireframe" type="checkbox"> Wireframe <kbd>W</kbd></label>
+        <label class="check"><input id="smooth" type="checkbox"> Sombreamento suave</label>
+        <label class="check" id="vertex-colors-row" hidden>
+          <input id="vertex-colors" type="checkbox"> Usar cores do arquivo
+        </label>
+      </section>
+
+      <section class="group">
+        <h2>Cena</h2>
+        <label class="check"><input id="grid" type="checkbox" checked> Grade <kbd>G</kbd></label>
+        <label class="check"><input id="axes" type="checkbox"> Eixos (X&nbsp;vermelho, Y&nbsp;verde, Z&nbsp;azul)</label>
+        <label class="check"><input id="bbox" type="checkbox"> Caixa envolvente <kbd>B</kbd></label>
+        <label class="check"><input id="shadow" type="checkbox" checked> Sombra no chão</label>
+        <label class="check"><input id="zup" type="checkbox" checked> Eixo Z para cima (padrão CAD)</label>
+      </section>
+
+      <section class="group">
+        <h2>Modelo</h2>
+        <dl id="stats" class="stats">
+          <dt>Arquivo</dt><dd id="stat-file">—</dd>
+          <dt>Formato</dt><dd id="stat-format">—</dd>
+          <dt>Triângulos</dt><dd id="stat-triangles">—</dd>
+          <dt>Vértices</dt><dd id="stat-vertices">—</dd>
+          <dt>Dimensões</dt><dd id="stat-size">—</dd>
+          <dt>Volume</dt><dd id="stat-volume">—</dd>
+          <dt>Área</dt><dd id="stat-area">—</dd>
+        </dl>
+        <p class="hint">
+          O formato STL não guarda unidade; assume-se milímetros. O volume só faz sentido
+          para malhas fechadas e corretamente orientadas.
+        </p>
+      </section>
+
+      <section class="group">
+        <h2>Exportar</h2>
+        <div class="row">
+          <button id="snapshot" class="btn btn--sm" type="button">Salvar PNG</button>
+          <button id="fullscreen" class="btn btn--sm" type="button">Tela cheia</button>
+        </div>
+      </section>
+
+    </div>
+  </aside>
+
+  <main id="stage" data-mode="orbit">
+    <canvas id="canvas"></canvas>
+
+    <button id="toggle-panel" type="button" title="Mostrar/ocultar painel" aria-label="Mostrar ou ocultar o painel">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <div id="busy" class="overlay" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="busy-label">Carregando…</p>
+    </div>
+
+    <div id="dropzone" class="overlay overlay--drop" hidden>
+      <div class="dropzone__box">
+        <strong>Solte o arquivo .stl aqui</strong>
+        <span>binário ou ASCII</span>
+      </div>
+    </div>
+
+    <p id="toast" class="toast" role="status" hidden></p>
+  </main>
+
+</div>
+
+<noscript>
+  <p style="padding:2rem;color:#e6edf5;font-family:system-ui">
+    Este visualizador precisa de JavaScript e WebGL habilitados.
+  </p>
+</noscript>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

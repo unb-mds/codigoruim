@@ -1,0 +1,90 @@
+name: Publicar no GitHub Pages
+
+# Para este workflow funcionar, vá em Settings -> Pages do repositório e escolha
+# "GitHub Actions" como origem (Source). Não há etapa de build: o repositório
+# já é o site.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Não cancela um deploy em andamento; apenas enfileira o próximo.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    name: Verificar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Os arquivos em js/ são módulos ES; a extensão .mjs faz o Node
+      # analisá-los como tal ao checar a sintaxe.
+      - name: Checar sintaxe dos módulos
+        run: |
+          mkdir -p /tmp/check
+          for arquivo in js/*.js; do
+            cp "$arquivo" "/tmp/check/$(basename "$arquivo" .js).mjs"
+          done
+          for modulo in /tmp/check/*.mjs; do
+            node --check "$modulo" && echo "ok  $modulo"
+          done
+
+      - name: Conferir que todo id usado no JS existe no HTML
+        run: |
+          node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync("index.html", "utf8");
+            const js = fs.readFileSync("js/main.js", "utf8");
+            const noHtml = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+            const noJs = [...js.matchAll(/\$\(.([a-zA-Z0-9-]+).\)/g)].map((m) => m[1]);
+            const faltando = [...new Set(noJs)].filter((id) => !noHtml.has(id));
+            if (faltando.length) {
+              console.error("ids ausentes no index.html: " + faltando.join(", "));
+              process.exit(1);
+            }
+            console.log("ok  todos os ids referenciados existem");
+          '
+
+      - name: Conferir que os arquivos do site existem
+        run: |
+          for arquivo in index.html css/style.css js/main.js js/stl-parser.js js/demo-model.js; do
+            test -f "$arquivo" || { echo "faltando: $arquivo"; exit 1; }
+            echo "ok  $arquivo"
+          done
+
+  publicar:
+    name: Publicar
+    needs: verificar
+    # Pull requests apenas verificam; só a main é publicada.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
+
+      # Publica o repositório como está. A action já exclui .git e .github.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
