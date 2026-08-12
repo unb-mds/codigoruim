@@ -1,8 +1,11 @@
 name: Publicar no GitHub Pages
 
-# Para este workflow funcionar, vá em Settings -> Pages do repositório e escolha
-# "GitHub Actions" como origem (Source). Não há etapa de build: o repositório
-# já é o site.
+# Pipeline em dois estágios: "verificar" checa o código e "publicar" envia o
+# site para o GitHub Pages. Não há etapa de build — o repositório já é o site.
+#
+# A origem do Pages é configurada automaticamente pelo passo configure-pages.
+# Se ele falhar por falta de permissão, habilite manualmente em
+# Settings -> Pages -> Source: GitHub Actions e rode o workflow de novo.
 
 on:
   push:
@@ -79,7 +82,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # enablement: true liga o GitHub Pages (origem "GitHub Actions") pela API
+      # na primeira execução, dispensando a configuração manual em Settings.
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       # Publica o repositório como está. A action já exclui .git e .github.
       - uses: actions/upload-pages-artifact@v3
